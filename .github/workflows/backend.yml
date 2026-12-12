@@ -1,0 +1,79 @@
+# Initial CI (S01): lint, Django checks and pure unit tests.
+# The SQL Server 2022 service job with real migrations arrives in S02.
+name: backend
+
+on:
+  push:
+    branches: ["feature/**"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Unit-only job: commands pass --settings=config.settings.test explicitly. Its
+      # placeholders point at a reserved .invalid host, so no database is reachable.
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements/dev.txt
+
+      - name: Install Microsoft ODBC Driver 18 for SQL Server
+        run: |
+          if odbcinst -q -d -n "ODBC Driver 18 for SQL Server" >/dev/null 2>&1; then
+            echo "ODBC Driver 18 already installed"
+          else
+            if [ ! -f /etc/apt/sources.list.d/microsoft-prod.list ]; then
+              curl -fsSL -o "$RUNNER_TEMP/packages-microsoft-prod.deb" \
+                https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb
+              sudo dpkg -i "$RUNNER_TEMP/packages-microsoft-prod.deb"
+            fi
+            sudo apt-get update
+            sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc
+          fi
+          odbcinst -q -d
+
+      - name: Install locked dependencies
+        run: |
+          # The lock pins pip, setuptools and wheel (compiled with --allow-unsafe), so
+          # nothing preinstalled is relied on. --no-deps installs exactly the lock and
+          # pip check proves it is complete.
+          python -m pip install --no-deps -r requirements/dev.txt
+          python -m pip check
+          python -m pip --version
+
+      - name: Driver visible to pyodbc
+        run: python -c "import pyodbc; d = pyodbc.drivers(); print(d); assert 'ODBC Driver 18 for SQL Server' in d"
+
+      - name: Ruff lint
+        run: python -m ruff check .
+
+      - name: Ruff format
+        run: python -m ruff format --check .
+
+      - name: Django system checks
+        run: python manage.py check --settings=config.settings.test
+
+      - name: No missing migrations
+        run: python manage.py makemigrations --check --dry-run --settings=config.settings.test
+
+      - name: Unit tests
+        run: python -m pytest -q -m unit

@@ -1,0 +1,16 @@
+# Development and CI dependencies. Never installed in production.
+# Compile with (--allow-unsafe pins pip and setuptools, which pip-tools omits by default):
+#   python -m piptools compile --allow-unsafe --strip-extras requirements/dev.in -o requirements/dev.txt
+-c base.txt
+-r base.in
+pytest
+pytest-django
+pytest-cov
+ruff
+pip-tools
+# Packaging tools required by pip-tools 7.7.0. Pinned explicitly so a clean
+# environment installed with --no-deps does not rely on preinstalled copies.
+# pip-tools declares pip>=26.2.2 and lists pip<=26.3 as its tested ("stable") range.
+pip>=26.2.2,<=26.3
+setuptools
+wheel
