@@ -1,0 +1,9 @@
+# Runtime dependencies. Compile with:
+#   python -m piptools compile --allow-unsafe --strip-extras requirements/base.in -o requirements/base.txt
+# Runtime needs no setuptools or pip (verified: no runtime package imports them).
+Django>=5.2.20,<5.3          # 5.2 LTS only
+djangorestframework>=3.18,<3.19
+# 1.8.x depends on pyodbc only. 2.0 makes mssql-python a hard dependency (not approved).
+mssql-django>=1.8,<2.0
+pyodbc>=5.5,<6
+django-environ>=0.14,<0.15

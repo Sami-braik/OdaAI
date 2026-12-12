@@ -1,0 +1,31 @@
+[project]
+name = "oda-room-backend"
+version = "0.1.0"
+description = "Oda living room assistant backend"
+requires-python = ">=3.12,<3.13"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = [".venv", "**/migrations/*.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "DJ", "S", "RUF"]
+# RUF001: Arabic user-facing strings legitimately contain non-ASCII letters.
+ignore = ["RUF001", "RUF012"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S105", "S106"]
+"config/settings/test.py" = ["S105"]
+
+[tool.pytest.ini_options]
+django_find_project = false
+pythonpath = ["."]
+testpaths = ["tests"]
+# --ds on the command line outranks a DJANGO_SETTINGS_MODULE left in the shell,
+# so pytest always uses the isolated test settings.
+addopts = "--strict-markers --ds=config.settings.test"
+markers = [
+    "unit: pure tests that never touch a database",
+    "sqlserver: integration tests that need a real, disposable SQL Server database",
+]
