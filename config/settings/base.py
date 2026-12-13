@@ -88,4 +88,6 @@ REST_FRAMEWORK = {
     # Deny by default. Each APIView declares its own access deliberately.
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    # Errors: top-level English "message" (plus "code" and, for validation, "fields").
+    "EXCEPTION_HANDLER": "apps.common.exceptions.api_exception_handler",
 }

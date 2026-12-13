@@ -154,6 +154,33 @@ Routes have no trailing slash and are never redirected (`APPEND_SLASH = False`).
 - `Product.supplier` is an English identifier; Oda's own products use `oda`.
 - No translation framework is used.
 
+## Catalog read API (S05)
+
+Public, read-only, no authentication. Slashless routes under `/api/v1`.
+
+| Endpoint | Response |
+|---|---|
+| `GET /categories` | `200` array of active categories, ordered by name: `id`, `name`, `slug`, `productCount` (active products only) |
+| `GET /products` | `200 {"count", "next", "previous", "results"}`; active products in active categories, ordered by SKU |
+| `GET /products/{id}` | `200` product plus `categoryId` and `styles`; `404` when the ID is malformed, unknown, inactive or under an inactive category |
+
+`/products` query parameters combine with AND; unknown parameters are ignored:
+
+| Parameter | Rule | Invalid value |
+|---|---|---|
+| `category` | slug (`sofas`) or category UUID; a valid but unknown value returns an empty page | `400` |
+| `maxPriceIls` | number >= 0, at most 2 decimal places; `priceIls <= maxPriceIls` | `400` |
+| `page` | integer >= 1 (default 1) | `400`; beyond the last page `404` |
+| `pageSize` | 1–50 (default 20) | `400` |
+
+Product fields: `id` (string), `name`, `category` (category name), `description`, `imageUrl`
+(string or null), `widthCm`, `depthCm`, `heightCm`, `priceIls`, `oldPriceIls` (number or null),
+`colors` (array of strings), `availability` (`in_stock`, `made_to_order`, `out_of_stock`).
+Prices are JSON numbers (`1850`, `1999.9`). Errors look like
+`{"message": "Product not found.", "code": "not_found"}`; validation errors add
+`"fields": {"maxPriceIls": ["..."]}`. No CORS headers are sent: the frontend must call through
+a same-origin proxy (Vite `/api` → `http://127.0.0.1:8000`).
+
 ## Product catalog (S04)
 
 The catalog (`apps/catalog`) is the only source of product names, prices, dimensions, colors and

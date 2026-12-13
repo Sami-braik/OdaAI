@@ -7,8 +7,8 @@ Read [original examples](reference/API_CONTRACT.md), [exact TypeScript fields](r
 | POST /uploads/photos | multipart/form-data, photos repeated 1–8 times | 201 {"photoIds":["uuid", "..."]} in original order |
 | POST /room-analyses | application/json RoomRequest | 201 Understanding |
 | POST /room-analyses/{analysisId}/confirm | application/json ConfirmRequest | 200 RoomResult |
-| GET /categories | active only | 200 array of id, name, slug |
-| GET /products | category UUID, page, pageSize (1–50), optional maxPriceIls | 200 count, next, previous, results of Product, ordered by sku |
+| GET /categories | active only | 200 array of id, name, slug, productCount |
+| GET /products | category slug or UUID, page, pageSize (1–50, default 20), optional maxPriceIls | 200 count, next, previous, results of Product (plus description), ordered by sku |
 | GET /products/{id} | active product | 200 Product plus description, styles and categoryId |
 | GET /health/live | no dependency I/O | 200 simple status |
 | GET /health/ready | short database check | 200 or 503 without internal details |
