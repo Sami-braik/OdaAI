@@ -18,7 +18,7 @@ Use integer cm where integral, DecimalField(12,2) money. Serialize numeric value
 1. Authorize all unique unexpired photo IDs for this guest. Create analysis and ordered links atomically in ANALYZING. Call the provider outside the transaction. Save validated understanding and transition to WAITING_CONFIRMATION. Recover transient provider failures with an honest fallback.
 2. Validate decision references and normalize by ID. Derive a stable digest of the command. Claim WAITING_CONFIRMATION → GENERATING with a conditional UPDATE scoped by owner, status and ID. Only the worker updating one row owns the lease. Do not rely on untested locking behavior.
 3. Compute outside the transaction. In a short atomic block conditionally match status and lease token, insert one result and set COMPLETED. Roll back both on failure. A stale worker cannot write after lease replacement. Recover expired leases using a guarded update. Keep retryable failures recoverable, record sanitized terminal FAILED states.
-4. Same completed digest returns saved result. Different decisions on a completed analysis return 409 with an Arabic instruction to create a new analysis. A still-active request gets 409 plus Retry-After. Unknown/expired/foreign analyses return indistinguishable 404s. Test simultaneous confirmation with separate database connections.
+4. Same completed digest returns saved result. Different decisions on a completed analysis return 409 with an English error message instructing the client to create a new analysis. A still-active request gets 409 plus Retry-After. Unknown/expired/foreign analyses return indistinguishable 404s. Test simultaneous confirmation with separate database connections.
 
 ## Catalog fixture
 

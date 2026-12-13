@@ -25,8 +25,10 @@ The last five routes are proposed additions. Generate OpenAPI with drf-spectacul
 ## Errors
 
 ```json
-{"message":"عرض الباب يتجاوز طول الجدار","code":"invalid_opening","fields":{"room.openings.0.widthCm":["تحقق من عرض الباب"]}}
+{"message":"Door width exceeds the wall length.","code":"invalid_opening","fields":{"room.openings.0.widthCm":["Check the door width."]}}
 ```
+
+Language policy (2026-12-13, see README): error `message` and `fields` texts are English. Catalog content and customer-facing assistant text (summary, recommendations, warnings) stay Arabic. JSON keys and enum values are English.
 
 400 invalid input, 403 denied origin/context, 404 absent or inaccessible record, 409 conflict, 413 oversized body, 415 unsupported request media type, 429 rate limited, 503 dependency unavailable without safe fallback. Keep message at top level even for framework and proxy failures where configurable. Log a correlation ID without private input.
 

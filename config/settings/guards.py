@@ -112,10 +112,15 @@ def apply_test_credentials(
     Development credentials are always dropped. Without test credentials USER
     and PASSWORD are left empty, and ``assert_integration_credentials`` refuses
     to provision a test database.
+
+    ``Trusted_Connection: "no"`` stops mssql-django from treating an empty USER
+    as Windows integrated auth, so management commands run with test settings
+    can never connect as the developer's Windows identity.
     """
     user, password = credentials or ("", "")
     return {
-        alias: {**config, "USER": user, "PASSWORD": password} for alias, config in databases.items()
+        alias: {**config, "USER": user, "PASSWORD": password, "Trusted_Connection": "no"}
+        for alias, config in databases.items()
     }
 
 

@@ -212,10 +212,32 @@ def test_development_settings_ignore_test_credentials() -> None:
     assert (db["USER"], db["PASSWORD"], db["NAME"]) == ("oda_dev", "dev-pw", "OdaDev")
 
 
+@pytest.mark.parametrize("credentials", [None, ("oda_test", "test-pw")])
+def test_test_settings_never_use_windows_integrated_auth(credentials) -> None:
+    databases = apply_test_credentials(build_database_settings(make_env()), credentials)
+
+    assert databases["default"]["Trusted_Connection"] == "no"
+
+
+def test_disabled_trusted_connection_reaches_the_odbc_connection_string() -> None:
+    # mssql-django builds the ODBC string from the settings dict; with no USER it
+    # would otherwise add Trusted_Connection=yes (the developer's Windows login).
+    from mssql.base import DatabaseWrapper
+
+    config = apply_test_credentials(build_database_settings(make_env()), None)["default"]
+    wrapper = DatabaseWrapper(config, alias="unit-check")
+    connstr = wrapper._build_connection_string(config, config["OPTIONS"]["driver"])
+
+    assert "Trusted_Connection=no" in connstr
+    assert "Trusted_Connection=yes" not in connstr
+    assert "UID=" not in connstr
+
+
 def test_development_windows_auth_is_preserved() -> None:
     db = build_database_settings(make_env())["default"]
 
     assert (db["USER"], db["PASSWORD"]) == ("", "")
+    assert "Trusted_Connection" not in db  # development keeps integrated auth
 
 
 def test_loaded_test_settings_never_carry_development_credentials() -> None:

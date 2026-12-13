@@ -7,7 +7,7 @@ Execute in order where possible. Each row is a small observable outcome. Split f
 | S00 | docs: add Oda backend implementation brief | Standalone repository, reviewed docs, correct remote and feature branch |
 | S01 | build: bootstrap Django and SQL Server settings | Lock files, .gitignore, env template, installed driver check, settings import, liveness/readiness, initial CI |
 | S02 | ci: exercise migrations on SQL Server | Clean real DB migration and Arabic round trip in CI, no SQLite |
-| S03 | feat: standardize guest access and API errors | Cookie and Origin tests, private owner scope, Arabic error envelope, throttles |
+| S03 | feat: standardize guest access and API errors | Cookie and Origin tests, private owner scope, English error envelope, throttles |
 | S04 | feat: add catalog models and admin | Migrations, DB checks, admin filters and repeatable seed |
 | S05 | feat: expose category and product reads | List/detail/filter/pagination, exact numeric product projection |
 | S06 | feat: accept private room photos | Multipart flow, validation, owner isolation and storage cleanup tests |
