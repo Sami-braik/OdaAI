@@ -28,6 +28,8 @@ INSTALLED_APPS = [
     "rest_framework",
     "apps.common",
     "apps.catalog",
+    "apps.uploads",
+    "apps.analyses",
 ]
 
 MIDDLEWARE = [
@@ -91,3 +93,34 @@ REST_FRAMEWORK = {
     # Errors: top-level English "message" (plus "code" and, for validation, "fields").
     "EXCEPTION_HANDLER": "apps.common.exceptions.api_exception_handler",
 }
+
+
+def _resolve_dir(value: str) -> Path:
+    path = Path(value)
+    return path if path.is_absolute() else (BASE_DIR / path).resolve()
+
+
+# Room Assistant: private photo storage and retention. Photos are never served:
+# there is no URL for this directory. Relative paths resolve against BASE_DIR, and
+# the default "private_media" directory is git-ignored.
+PRIVATE_MEDIA_ROOT = _resolve_dir(env("PRIVATE_MEDIA_ROOT", default="private_media"))
+PHOTO_TTL_HOURS = env.int("PHOTO_TTL_HOURS", default=24)
+ANALYSIS_TTL_HOURS = env.int("ANALYSIS_TTL_HOURS", default=24)
+PHOTO_MAX_FILES = 8
+PHOTO_MAX_FILE_BYTES = env.int("PHOTO_MAX_FILE_BYTES", default=8 * 1024 * 1024)
+PHOTO_MAX_REQUEST_BYTES = env.int("PHOTO_MAX_REQUEST_BYTES", default=40 * 1024 * 1024)
+PHOTO_MAX_PIXELS = env.int("PHOTO_MAX_PIXELS", default=24_000_000)
+
+# Anonymous guest identity for the Room Assistant: a signed, HttpOnly cookie
+# holding a random token. Only a keyed digest of the token is stored.
+GUEST_COOKIE_NAME = "oda_guest"
+GUEST_COOKIE_PATH = "/api/v1/"
+GUEST_COOKIE_TTL_HOURS = env.int("GUEST_COOKIE_TTL_HOURS", default=24)
+GUEST_COOKIE_SECURE = env.bool("GUEST_COOKIE_SECURE", default=False)
+# Unsafe Room Assistant requests must carry one of these Origin headers (CSRF
+# defence for the cookie). Defaults cover the Vite dev server; add LAN origins
+# (for example http://192.168.1.20:5173) when testing from a phone.
+GUEST_TRUSTED_ORIGINS = env.list(
+    "GUEST_TRUSTED_ORIGINS",
+    default=["http://localhost:5173", "http://127.0.0.1:5173"],
+)

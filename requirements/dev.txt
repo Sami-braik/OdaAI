@@ -43,6 +43,10 @@ packaging==26.4
     #   build
     #   pytest
     #   wheel
+pillow==13.0.0
+    # via
+    #   -c requirements/base.txt
+    #   -r requirements/base.in
 pip-tools==7.7.0
     # via -r requirements/dev.in
 pluggy==1.7.0

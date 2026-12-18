@@ -8,5 +8,6 @@ assert_production_safe(debug=DEBUG, allowed_hosts=ALLOWED_HOSTS, databases=DATAB
 
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
+GUEST_COOKIE_SECURE = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"

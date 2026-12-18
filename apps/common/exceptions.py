@@ -22,6 +22,48 @@ def _flatten(detail: Any) -> list[str]:
     return [str(detail)]
 
 
+def _field_paths(detail: Any, prefix: str = "") -> dict[str, list[str]]:
+    """Nested serializer errors as dotted paths: {"room.openings.0.widthCm": [...]}."""
+
+    def join(key: object) -> str:
+        return f"{prefix}.{key}" if prefix else str(key)
+
+    paths: dict[str, list[str]] = {}
+    if isinstance(detail, dict):
+        children = [
+            # Object-level errors of a nested serializer belong to the object's path.
+            (prefix if key == "non_field_errors" and prefix else join(key), value)
+            for key, value in detail.items()
+        ]
+    elif isinstance(detail, list) and any(isinstance(item, dict | list) for item in detail):
+        # ListSerializer reports valid items as {}; they are skipped below.
+        children = [(join(index), item) for index, item in enumerate(detail) if item]
+    else:
+        messages = _flatten(detail)
+        return {prefix: messages} if messages else {}
+    for path, value in children:
+        for key, messages in _field_paths(value, path).items():
+            paths.setdefault(key, []).extend(messages)
+    return paths
+
+
+class Conflict(exceptions.APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "The request conflicts with the current state."
+    default_code = "conflict"
+
+    def __init__(self, detail: str | None = None, code: str | None = None, wait: int | None = None):
+        super().__init__(detail, code)
+        # DRF's handler turns ``wait`` into a Retry-After header.
+        self.wait = wait
+
+
+class PayloadTooLarge(exceptions.APIException):
+    status_code = status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+    default_detail = "The request body is too large."
+    default_code = "payload_too_large"
+
+
 def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
     response = exception_handler(exc, context)
     if response is None:
@@ -30,11 +72,7 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response |
 
     if isinstance(exc, exceptions.ValidationError):
         detail = exc.detail
-        fields = (
-            {key: _flatten(value) for key, value in detail.items()}
-            if isinstance(detail, dict)
-            else {}
-        )
+        fields = _field_paths(detail) if isinstance(detail, dict) else {}
         # The client shows only "message", so it names the first invalid field.
         first = next(((key, msgs[0]) for key, msgs in fields.items() if msgs), None)
         message = f"Invalid {first[0]}: {first[1]}" if first else VALIDATION_MESSAGE

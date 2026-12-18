@@ -111,7 +111,12 @@ for management commands. So `manage.py ... --settings=config.settings.test` cann
 | `DB_TEST_USER` / `DB_TEST_PASSWORD` | integration tests | Isolated SQL login for `pytest -m sqlserver`. Both or neither. Must differ from `DB_USER`. Ignored by development settings. |
 | `DB_DRIVER` | yes | `ODBC Driver 18 for SQL Server`. `manage.py check` fails if it is not installed. |
 | `DB_TRUST_SERVER_CERTIFICATE` | no | Default False. True only for a local self-signed instance. Production refuses True. |
-| `PRIVATE_MEDIA_ROOT`, `PHOTO_TTL_HOURS`, `ANALYSIS_TTL_HOURS`, `AI_*` | later | Reserved for upload, retention and AI slices. Not read yet. |
+| `PRIVATE_MEDIA_ROOT` | no | Private photo directory, default `private_media` (relative to the repo root, git-ignored). Never served by URL. |
+| `PHOTO_TTL_HOURS` / `ANALYSIS_TTL_HOURS` | no | Retention, default 24 each. Expired items are unreachable at once and deleted by `purge_expired`. |
+| `PHOTO_MAX_FILE_BYTES` / `PHOTO_MAX_REQUEST_BYTES` / `PHOTO_MAX_PIXELS` | no | Defaults 8 MiB per file, 40 MiB per request, 24 megapixels per image. |
+| `GUEST_COOKIE_TTL_HOURS` / `GUEST_COOKIE_SECURE` | no | Guest cookie lifetime (default 24, refreshed on each call) and Secure flag (default False; production forces True). |
+| `GUEST_TRUSTED_ORIGINS` | no | Comma-separated Origins allowed to POST to the Room Assistant. Default `http://localhost:5173,http://127.0.0.1:5173`. Add LAN origins for phone testing. |
+| `AI_*` | later | Reserved for the vision slice. Not read yet. |
 
 Connections always use `Encrypt=yes`. A named instance resolves through SQL Browser, so do not
 assume port 1433.
@@ -148,9 +153,9 @@ Routes have no trailing slash and are never redirected (`APPEND_SLASH = False`).
 - In Admin, Arabic content fields use `dir="auto"`, so each value is laid out by its first strong
   character without switching the interface to RTL. Product labels show the SKU first
   (`DEMO-SOFA-001 · كنبة …`), so mixed text keeps its visual order.
-- The API (S05) uses English keys and error messages and returns catalog content unchanged.
-- Customer-facing assistant text produced in later slices (summaries, recommendations,
-  questions, warnings) is content, not system text, and stays Arabic.
+- The API uses English keys and error messages and returns catalog content unchanged.
+- Customer-facing assistant text (summaries, recommendations, questions, warnings) is content,
+  not system text, and is Arabic.
 - `Product.supplier` is an English identifier; Oda's own products use `oda`.
 - No translation framework is used.
 
@@ -180,6 +185,87 @@ Prices are JSON numbers (`1850`, `1999.9`). Errors look like
 `{"message": "Product not found.", "code": "not_found"}`; validation errors add
 `"fields": {"maxPriceIls": ["..."]}`. No CORS headers are sent: the frontend must call through
 a same-origin proxy (Vite `/api` → `http://127.0.0.1:8000`).
+
+## Room Assistant API (S07–S09, rules-only)
+
+Three synchronous, slashless `POST` routes under `/api/v1`, matching the live frontend
+`src/api/types.ts`. No visual analysis, layout engine or product matching runs yet: results are
+truthful preliminary results built only from what the user entered.
+
+| Endpoint | Request | Success |
+|---|---|---|
+| `POST /uploads/photos` | `multipart/form-data`, field `photos` repeated 1–8 times | `201 {"photoIds": ["<uuid>", ...]}` in upload order |
+| `POST /room-analyses` | JSON `RoomRequest` | `201` `Understanding` (`analysisId`, `summary`, `detectedItems` (always `[]` in rules mode), `questions`) |
+| `POST /room-analyses/{analysisId}/confirm` | JSON `ConfirmRequest` | `200` `RoomResult` (plans with the real room and openings and `items: []`, `comparison: []`, `suggestions: []`, Arabic warnings) |
+
+**Guest ownership.** The first upload sets `oda_guest`: a signed random token, `HttpOnly`,
+`SameSite=Lax`, `Path=/api/v1/`, 24 h, refreshed on each successful call. Only a keyed digest
+is stored (`owner_digest`). Photos and analyses of another guest, expired ones and unknown ones
+are indistinguishable: `400` for `photoIds`, `404` for an analysis.
+
+**Origin check (CSRF defence).** Every Room Assistant `POST` must send an `Origin` listed in
+`GUEST_TRUSTED_ORIGINS`; a missing, `null` or unknown Origin, or `Sec-Fetch-Site: cross-site`,
+is `403`. Browsers send it automatically; Postman and curl must add it.
+
+**Uploads.** The content decides the format (JPEG, PNG, WebP; names and declared types are
+ignored). Each file is fully decoded, rotated upright from EXIF and re-encoded without metadata.
+Empty, corrupted, truncated, animated, unsupported or oversized files reject the whole batch
+before anything is written; if storing fails, files already written are removed. Files are saved
+under random names in `PRIVATE_MEDIA_ROOT/photos/`; paths are never returned.
+
+**Validation highlights.** Unknown keys, string booleans and string numbers are rejected.
+Rectangle only; length and width 150–2000 cm; height null or 200–600; at least one door;
+openings must fit their wall (top/bottom = `lengthCm`, left/right = `widthCm`) and must not
+overlap on a wall (touching is fine); IDs unique per list; `dimsUnknown: true` requires both
+sizes null, otherwise both > 0 (≤ 1000); budget null exactly when `noBudget`. Fractional
+centimetres are accepted (the UI number inputs allow them).
+
+**Questions** (stable IDs, Arabic text): `q-width-{id}` / `q-depth-{id}` for unknown sizes,
+`q-wall-{id}` for pieces the user keeps in place, `q-window` when no window was entered,
+`q-fixed-wall-{id}` for fixed elements without a wall, `q-height` when tall storage matters,
+and one goal question (`q-seats`, `q-tv-wall` or `q-storage`). At most 12. Answers may be
+omitted; numbers accept Arabic digits; choices must be one of the issued options.
+
+**Confirm lifecycle.** `analyzing → waiting_confirmation → generating → completed` (or
+`failed`). Claims and completion are conditional updates with a 30 s lease. The same
+confirmation again returns the saved result; different answers on a completed analysis are
+`409`; a confirmation in progress is `409` with `Retry-After: 2`.
+
+Errors: `{"message", "code"}` plus `"fields"` with dotted paths for validation, e.g.
+`{"message": "Invalid room.openings.0: The opening extends past the end of the bottom wall (490 cm > 450 cm).", "code": "invalid", "fields": {"room.openings.0": ["..."]}}`.
+Other codes: `403` origin, `404` analysis, `409` conflict, `413` upload too large, `415` wrong
+content type.
+
+### Postman
+
+1. Run `manage.py runserver 127.0.0.1:8000`. In Postman keep cookies enabled (default jar).
+2. On every request add the header `Origin: http://localhost:5173`.
+3. `POST http://127.0.0.1:8000/api/v1/uploads/photos`, Body → form-data, key `photos` (type
+   File), add 1–8 rows with the same key. Save `photoIds` (Tests tab:
+   `pm.environment.set("photoIds", JSON.stringify(pm.response.json().photoIds))`).
+4. `POST /api/v1/room-analyses`, Body → raw JSON, a `RoomRequest` whose `photoIds` are the IDs
+   above (e.g. `"photoIds": {{photoIds}}`). Save `analysisId`.
+5. `POST /api/v1/room-analyses/{{analysisId}}/confirm` with
+   `{"confirmations": [], "answers": [{"questionId": "q-width-f2", "value": "85"}]}` (use the
+   question IDs returned in step 4). Repeat it to see the same result; change an answer to see `409`.
+6. Clearing the cookie jar makes you a new guest: the same IDs then return `400`/`404`.
+
+### Frontend
+
+Set `VITE_USE_MOCK=false` and `VITE_API_BASE_URL=/api/v1` in the frontend `.env`, restart Vite,
+and run Django on `127.0.0.1:8000` (the Vite proxy forwards `/api`). For a phone on the LAN, add
+its page origin (e.g. `http://192.168.1.20:5173`) to `GUEST_TRUSTED_ORIGINS`.
+
+### Cleanup
+
+```powershell
+.\.venv\Scripts\python.exe manage.py purge_expired --dry-run
+.\.venv\Scripts\python.exe manage.py purge_expired      # schedule hourly in a real deployment
+```
+
+Deletes expired analyses (links and results cascade), then expired photos no longer linked to a
+live analysis, then their files after the commit; also orphaned files older than one hour.
+Failed file deletions are reported and retried by the next run.
 
 ## Product catalog (S04)
 

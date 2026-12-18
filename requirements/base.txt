@@ -17,6 +17,8 @@ djangorestframework==3.18.3
     # via -r requirements/base.in
 mssql-django==1.8.0
     # via -r requirements/base.in
+pillow==13.0.0
+    # via -r requirements/base.in
 pyodbc==5.5.0
     # via
     #   -r requirements/base.in
