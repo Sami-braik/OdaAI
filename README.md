@@ -4,8 +4,9 @@ Backend for the Oda living room assistant: a Django REST Framework API backed ex
 Microsoft SQL Server. Read [CLAUDE.md](CLAUDE.md) and [docs/](docs/) for product scope,
 architecture and the delivery backlog. Progress is tracked in [docs/PROGRESS.md](docs/PROGRESS.md).
 
-> Status: slice S01 (bootstrap). Only the health endpoints exist. The room assistant routes
-> arrive in later slices (see [docs/08-DELIVERY.md](docs/08-DELIVERY.md)).
+> Status: S01 (bootstrap) merged; S04 (catalog models, admin, demo seed) implemented. The public
+> catalog API is S05. The room assistant routes arrive in later slices (see
+> [docs/08-DELIVERY.md](docs/08-DELIVERY.md)).
 
 ## Tested versions
 
@@ -126,7 +127,7 @@ assume port 1433.
 | Endpoint | Behavior |
 |---|---|
 | `GET /api/v1/health/live` | `200 {"status":"ok"}`, no dependency I/O |
-| `GET /api/v1/health/ready` | `200 {"status":"ready"}` after `SELECT 1`, otherwise `503` with an Arabic `message` and no internal details |
+| `GET /api/v1/health/ready` | `200 {"status":"ready"}` after `SELECT 1`, otherwise `503` with an English `message` and no internal details |
 
 Readiness timing: login is bounded by `connection_timeout` (5 s) and the probe query by a
 2-second, probe-only statement timeout (restored afterwards). No global query timeout is set, so
@@ -134,6 +135,88 @@ migrations and long operations are unaffected. If the driver reports a transient
 mssql-django retries once after 1 s.
 
 Routes have no trailing slash and are never redirected (`APPEND_SLASH = False`).
+
+## Language policy
+
+| Area | Language |
+|---|---|
+| System: Django Admin UI, field labels and help texts, buttons, validation messages, API error messages, logs, command output, code, comments, docs, database field names | **English**, `LANGUAGE_CODE = "en-us"`, Admin stays LTR |
+| Catalog content: category names, product names, descriptions, colors and other customer-facing product text | **Arabic**, stored and returned exactly as entered |
+| Internal identifiers: SKUs, slugs, furniture types, availability and style values, API JSON keys | **English** |
+
+- Business logic uses only identifiers (UUIDs, slugs, SKUs, enum values), never display names.
+- In Admin, Arabic content fields use `dir="auto"`, so each value is laid out by its first strong
+  character without switching the interface to RTL. Product labels show the SKU first
+  (`DEMO-SOFA-001 · كنبة …`), so mixed text keeps its visual order.
+- The API (S05) uses English keys and error messages and returns catalog content unchanged.
+- Customer-facing assistant text produced in later slices (summaries, recommendations,
+  questions, warnings) is content, not system text, and stays Arabic.
+- `Product.supplier` is an English identifier; Oda's own products use `oda`.
+- No translation framework is used.
+
+## Catalog read API (S05)
+
+Public, read-only, no authentication. Slashless routes under `/api/v1`.
+
+| Endpoint | Response |
+|---|---|
+| `GET /categories` | `200` array of active categories, ordered by name: `id`, `name`, `slug`, `productCount` (active products only) |
+| `GET /products` | `200 {"count", "next", "previous", "results"}`; active products in active categories, ordered by SKU |
+| `GET /products/{id}` | `200` product plus `categoryId` and `styles`; `404` when the ID is malformed, unknown, inactive or under an inactive category |
+
+`/products` query parameters combine with AND; unknown parameters are ignored:
+
+| Parameter | Rule | Invalid value |
+|---|---|---|
+| `category` | slug (`sofas`) or category UUID; a valid but unknown value returns an empty page | `400` |
+| `maxPriceIls` | number >= 0, at most 2 decimal places; `priceIls <= maxPriceIls` | `400` |
+| `page` | integer >= 1 (default 1) | `400`; beyond the last page `404` |
+| `pageSize` | 1–50 (default 20) | `400` |
+
+Product fields: `id` (string), `name`, `category` (category name), `description`, `imageUrl`
+(string or null), `widthCm`, `depthCm`, `heightCm`, `priceIls`, `oldPriceIls` (number or null),
+`colors` (array of strings), `availability` (`in_stock`, `made_to_order`, `out_of_stock`).
+Prices are JSON numbers (`1850`, `1999.9`). Errors look like
+`{"message": "Product not found.", "code": "not_found"}`; validation errors add
+`"fields": {"maxPriceIls": ["..."]}`. No CORS headers are sent: the frontend must call through
+a same-origin proxy (Vite `/api` → `http://127.0.0.1:8000`).
+
+## Product catalog (S04)
+
+The catalog (`apps/catalog`) is the only source of product names, prices, dimensions, colors and
+availability. All of it is managed in Django Admin at `/admin/` (note the trailing slash):
+
+```powershell
+.\.venv\Scripts\python.exe manage.py createsuperuser
+.\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
+```
+
+- **Stable identifiers.** Records use UUID primary keys. `Category.slug` and `Product.sku` are
+  stable identifiers, read-only in Admin after creation. Names, descriptions, prices and
+  everything else stay editable, and renaming never breaks relationships.
+- **Colors and styles** are JSON lists (SQL Server `nvarchar(max)` with an `ISJSON` check). In
+  Admin, enter colors as comma-separated text (`بيج، رمادي`) and pick styles with checkboxes.
+- **Images** are public URLs only; leave the field empty to store NULL.
+- **Deletion.** A category that still has products cannot be deleted (`PROTECT`). Deactivate it
+  instead (`is_active`).
+- **Integrity** is enforced by database CHECK constraints: dimensions > 0, price >= 0, old price
+  empty or above price, valid availability, furniture type and seat count. `sku` and `slug` are
+  unique; the OdaDev collation is case-insensitive, so they are unique ignoring case.
+
+### Demo data
+
+```powershell
+.\.venv\Scripts\python.exe manage.py seed_catalog
+```
+
+- Creates 5 categories (`sofas`, `armchairs`, `tables`, `tv-units`, `storage`) and 4 products
+  each (20 total). This is clearly marked demo data: SKUs start with `DEMO-`, descriptions end
+  with "(بيانات تجريبية للعرض فقط)", and images are NULL. It does not represent real Oda stock.
+- **Create-only and idempotent.** Records are matched by slug and SKU. Existing records,
+  including edits made in Admin, are never updated or deleted, and unrelated records are
+  untouched. Deleting a demo record and reseeding recreates only that record.
+- **Production safety.** The command refuses to run with `DEBUG=False` unless you pass
+  `--allow-non-debug`. Use that flag only for a disposable database, never production.
 
 ## Tests and quality checks
 

@@ -5,7 +5,7 @@
 | Suite | Cases and assertions |
 |---|---|
 | Pure domain | Numeric fixture in 06, four wall orientations, rotated footprints, touch vs overlap, rug exception, locked pieces, unknown positions, no-fit, deterministic tie breaks, all five goals |
-| Contract | Three exact routes, no redirect, repeated file field, Arabic messages, string UUIDs, nullable images, numeric prices, empty lists, all enums and nested required fields. Build coherent fixtures from the reference snapshot. |
+| Contract | Three exact routes, no redirect, repeated file field, English error messages, Arabic catalog content preserved, string UUIDs, nullable images, numeric prices, empty lists, all enums and nested required fields. Build coherent fixtures from the reference snapshot. |
 | SQL Server | Fresh migrations, Arabic Unicode and JSON round trip, decimal arithmetic, join order, constraints, owner isolation, admin CRUD, bounded catalog query counts, concurrent confirmation and expired lease |
 | Upload | 0/1/8/9 files, invalid MIME/content, oversized image, metadata removal, partial batch rollback and cleanup, expired IDs and foreign cookie |
 | AI | Fake provider success, conflicting evidence, refusal, malformed JSON, timeout, rejected detection, partial dimensions, invalid product ID. Never contact paid APIs in CI. |

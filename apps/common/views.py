@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 
 from apps.common.health import database_is_ready
 
-NOT_READY_MESSAGE = "الخدمة غير جاهزة حالياً، حاول مرة أخرى بعد قليل"
+NOT_READY_MESSAGE = "Service is temporarily unavailable. Please try again shortly."
 
 
 class LivenessAPIView(APIView):

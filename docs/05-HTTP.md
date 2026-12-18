@@ -7,8 +7,8 @@ Read [original examples](reference/API_CONTRACT.md), [exact TypeScript fields](r
 | POST /uploads/photos | multipart/form-data, photos repeated 1–8 times | 201 {"photoIds":["uuid", "..."]} in original order |
 | POST /room-analyses | application/json RoomRequest | 201 Understanding |
 | POST /room-analyses/{analysisId}/confirm | application/json ConfirmRequest | 200 RoomResult |
-| GET /categories | active only | 200 array of id, name, slug |
-| GET /products | category UUID, page, pageSize (1–50), optional maxPriceIls | 200 count, next, previous, results of Product, ordered by sku |
+| GET /categories | active only | 200 array of id, name, slug, productCount |
+| GET /products | category slug or UUID, page, pageSize (1–50, default 20), optional maxPriceIls | 200 count, next, previous, results of Product (plus description), ordered by sku |
 | GET /products/{id} | active product | 200 Product plus description, styles and categoryId |
 | GET /health/live | no dependency I/O | 200 simple status |
 | GET /health/ready | short database check | 200 or 503 without internal details |
@@ -25,8 +25,10 @@ The last five routes are proposed additions. Generate OpenAPI with drf-spectacul
 ## Errors
 
 ```json
-{"message":"عرض الباب يتجاوز طول الجدار","code":"invalid_opening","fields":{"room.openings.0.widthCm":["تحقق من عرض الباب"]}}
+{"message":"Door width exceeds the wall length.","code":"invalid_opening","fields":{"room.openings.0.widthCm":["Check the door width."]}}
 ```
+
+Language policy (2026-12-13, see README): error `message` and `fields` texts are English. Catalog content and customer-facing assistant text (summary, recommendations, warnings) stay Arabic. JSON keys and enum values are English.
 
 400 invalid input, 403 denied origin/context, 404 absent or inaccessible record, 409 conflict, 413 oversized body, 415 unsupported request media type, 429 rate limited, 503 dependency unavailable without safe fallback. Keep message at top level even for framework and proxy failures where configurable. Log a correlation ID without private input.
 

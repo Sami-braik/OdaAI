@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "apps.common",
+    "apps.catalog",
 ]
 
 MIDDLEWARE = [
@@ -71,7 +72,9 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-LANGUAGE_CODE = "ar"
+# System language (Admin, validation, API errors, logs) is English and LTR.
+# Catalog content stored in the database is Arabic; see README "Language policy".
+LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
@@ -85,4 +88,6 @@ REST_FRAMEWORK = {
     # Deny by default. Each APIView declares its own access deliberately.
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    # Errors: top-level English "message" (plus "code" and, for validation, "fields").
+    "EXCEPTION_HANDLER": "apps.common.exceptions.api_exception_handler",
 }
