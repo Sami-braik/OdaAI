@@ -1,7 +1,6 @@
 """POST /room-analyses use case: store the request, then build the understanding."""
 
 import logging
-from collections.abc import Callable
 from datetime import timedelta
 
 from django.conf import settings
@@ -9,29 +8,31 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from apps.analyses.domain import vision as vision_domain
 from apps.analyses.domain.understanding import build_understanding
 from apps.analyses.models import AnalysisPhoto, AnalysisStatus, RoomAnalysis
-from apps.uploads.models import RoomPhoto
+from apps.analyses.services import vision
 from apps.uploads.selectors import owned_unexpired_photos
 
 logger = logging.getLogger(__name__)
 
 PHOTOS_UNAVAILABLE = "One or more photos are unknown or expired. Upload them again."
-
-# A vision provider returns detected items for the photos, or None when no
-# visual analysis ran. Rules mode (the only mode in this phase) never looks at
-# the photos. A real provider plugs in here without changing the API contract.
-VisionProvider = Callable[[list[RoomPhoto], dict], list[dict] | None]
-
-
-def rules_mode(photos: list[RoomPhoto], request: dict) -> None:
-    return None
+_CONFIGURED = object()
 
 
 def create_analysis(
-    owner_digest: str, request: dict, *, vision: VisionProvider = rules_mode
+    owner_digest: str,
+    request: dict,
+    *,
+    provider: object = _CONFIGURED,  # a VisionProvider, or None to skip vision
+    image_loader=vision.load_images,
 ) -> dict:
-    """``request`` is the validated RoomRequest snapshot. Returns the Understanding body."""
+    """``request`` is the validated RoomRequest snapshot. Returns the Understanding body.
+
+    ``provider`` defaults to the configured vision provider (None when AI is off).
+    """
+    if provider is _CONFIGURED:
+        provider = vision.configured_provider()
     photo_ids = request["photoIds"]
     owned = {str(photo.id): photo for photo in owned_unexpired_photos(owner_digest, photo_ids)}
     if len(owned) != len(photo_ids):
@@ -51,10 +52,18 @@ def create_analysis(
             for index, photo in enumerate(photos)
         )
 
-    # Outside the transaction: a future provider call may be slow.
+    # Outside the transaction: the provider call may take seconds. Ownership and
+    # upload validation of every photo were checked above.
     try:
-        detected = vision(photos, request)
-        draft = build_understanding(request, photo_count=len(photos), detected_items=detected)
+        outcome = vision.analyse_photos(
+            owner_digest, request, photos, provider=provider, image_loader=image_loader
+        )
+        draft = build_understanding(
+            request,
+            photo_count=len(photos),
+            vision_report=outcome.report,
+            vision_status=outcome.status,
+        )
     except Exception:
         RoomAnalysis.objects.filter(pk=analysis.pk).update(
             status=AnalysisStatus.FAILED,
@@ -67,16 +76,24 @@ def create_analysis(
     understanding = {"analysisId": str(analysis.id), **draft.body()}
     analysis.understanding = understanding
     analysis.question_bindings = draft.bindings
-    analysis.understanding_mode = "rules" if detected is None else "vision"
+    analysis.understanding_mode = "vision" if outcome.status in vision_domain.VISUAL else "rules"
+    analysis.vision_status = outcome.status
+    analysis.vision_key = outcome.key
+    analysis.vision_report = outcome.report
     analysis.status = AnalysisStatus.WAITING_CONFIRMATION
     analysis.save(
         update_fields=[
             "understanding",
             "question_bindings",
             "understanding_mode",
+            "vision_status",
+            "vision_key",
+            "vision_report",
             "status",
             "updated_at",
         ]
     )
-    logger.info("Created analysis with %d question(s).", len(draft.questions))
+    logger.info(
+        "Created analysis with %d question(s); vision %s.", len(draft.questions), outcome.status
+    )
     return understanding

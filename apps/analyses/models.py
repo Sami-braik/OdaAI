@@ -32,6 +32,25 @@ class RoomAnalysis(models.Model):
         default="rules",
         help_text="Source of the understanding: 'rules' means no visual analysis ran.",
     )
+    vision_status = models.CharField(
+        "vision status",
+        max_length=24,
+        blank=True,
+        help_text="Outcome of the optional visual analysis (for example ok, no_consent, timeout).",
+    )
+    vision_key = models.CharField(
+        "vision request key",
+        max_length=64,
+        blank=True,
+        editable=False,
+        help_text="Hash of the exact provider input; reused within the same guest only.",
+    )
+    vision_report = models.JSONField(
+        "validated vision report",
+        null=True,
+        blank=True,
+        help_text="Validated, server-normalized observations. Never the raw provider payload.",
+    )
     request_snapshot = models.JSONField("validated request")
     understanding = models.JSONField("understanding", null=True, blank=True)
     question_bindings = models.JSONField(
@@ -61,6 +80,7 @@ class RoomAnalysis(models.Model):
             models.Index(fields=["owner_digest", "created_at"], name="analyses_owner_created_idx"),
             models.Index(fields=["status", "lease_until"], name="analyses_status_lease_idx"),
             models.Index(fields=["expires_at"], name="analyses_expires_idx"),
+            models.Index(fields=["owner_digest", "vision_key"], name="analyses_owner_vision_idx"),
         ]
         constraints = [
             models.CheckConstraint(

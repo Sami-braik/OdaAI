@@ -2,7 +2,7 @@
 
 ## Providers and privacy
 
-Implement rules mode, a deterministic fake for tests, and a configurable real multimodal adapter (proposed OpenAI). Select a supported image-capable model from environment after checking [official image input docs](https://platform.openai.com/docs/guides/images) and [structured output docs](https://platform.openai.com/docs/guides/structured-outputs). Keep all model keys server-side. Implement and mock-test the real adapter even without credentials. Do not report a live run unless performed.
+Implemented in S13 with Google Gemini (owner decision, free tier, `google-genai` SDK) instead of the originally proposed OpenAI: `apps/analyses/services/vision.py` (provider, gating, limits) and `apps/analyses/domain/vision.py` (schema, prompt, validation, mapping). Consent is the optional request field `aiConsent` (default false). Implement rules mode, a deterministic fake for tests, and a configurable real multimodal adapter. Select a supported image-capable model from environment after checking [official image input docs](https://platform.openai.com/docs/guides/images) and [structured output docs](https://platform.openai.com/docs/guides/structured-outputs). Keep all model keys server-side. Implement and mock-test the real adapter even without credentials. Do not report a live run unless performed.
 
 Default rules mode accepts images privately but reports that no visual analysis ran. Disable third-party transmission until there is an approved disclosure/consent flow for real photos. Use only synthetic or explicitly authorized samples for a live smoke test. The current frontend has no dedicated consent field. Configuration alone is not per-user consent.
 

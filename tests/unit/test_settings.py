@@ -328,4 +328,6 @@ def test_env_example_parses_into_a_valid_named_instance_config() -> None:
     assert env.str("DB_PASSWORD") == ""
     assert env.str("DB_TEST_PASSWORD") == ""
     assert read_test_credentials(env) is None
-    assert env.str("AI_API_KEY") == ""
+    # The example ships with AI off and no key.
+    assert env.str("GEMINI_API_KEY") == ""
+    assert env.bool("AI_ENABLED") is False

@@ -95,7 +95,8 @@ def confirm_analysis(owner_digest: str, analysis_id: uuid.UUID, command: dict) -
     result = build_result(
         str(analysis.id),
         confirmed,
-        visual_analysis=analysis.understanding_mode != "rules",
+        vision_report=analysis.vision_report,
+        vision_status=analysis.vision_status,
         catalog=catalog_for(confirmed),
         oda_supplier=ODA_SUPPLIER,
     )

@@ -7,8 +7,15 @@ from apps.analyses.models import RoomAnalysis
 
 @admin.register(RoomAnalysis)
 class RoomAnalysisAdmin(admin.ModelAdmin):
-    list_display = ["id", "status", "understanding_mode", "created_at", "expires_at"]
-    list_filter = ["status", "understanding_mode"]
+    list_display = [
+        "id",
+        "status",
+        "understanding_mode",
+        "vision_status",
+        "created_at",
+        "expires_at",
+    ]
+    list_filter = ["status", "understanding_mode", "vision_status"]
     ordering = ["-created_at"]
     exclude = ["owner_digest", "lease_token"]
 

@@ -124,3 +124,18 @@ GUEST_TRUSTED_ORIGINS = env.list(
     "GUEST_TRUSTED_ORIGINS",
     default=["http://localhost:5173", "http://127.0.0.1:5173"],
 )
+
+# Optional external vision analysis (S13). Off unless every value is present
+# and the guest gave explicit consent in the request (aiConsent). The key is
+# read only here and never logged; there is no paid-model fallback.
+AI_ENABLED = env.bool("AI_ENABLED", default=False)
+AI_PROVIDER = env("AI_PROVIDER", default="").strip().lower()
+AI_MODEL = env("AI_MODEL", default="").strip()
+GEMINI_API_KEY = env("GEMINI_API_KEY", default="").strip()
+AI_TIMEOUT_SECONDS = env.int("AI_TIMEOUT_SECONDS", default=30)
+AI_MAX_IMAGES = env.int("AI_MAX_IMAGES", default=3)
+AI_IMAGE_MAX_SIDE = env.int("AI_IMAGE_MAX_SIDE", default=1024)
+AI_MAX_OUTPUT_TOKENS = env.int("AI_MAX_OUTPUT_TOKENS", default=4096)
+# Provider calls per guest per hour and in total per day (free-tier protection).
+AI_GUEST_HOURLY_LIMIT = env.int("AI_GUEST_HOURLY_LIMIT", default=5)
+AI_DAILY_LIMIT = env.int("AI_DAILY_LIMIT", default=200)

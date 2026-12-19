@@ -9,3 +9,5 @@ pyodbc>=5.5,<6
 django-environ>=0.14,<0.15
 # Image decoding, validation and re-encoding of private room photos (S07 uploads).
 Pillow>=13.0,<14
+# Official Google GenAI SDK for the optional Gemini vision provider (S13).
+google-genai>=3.12,<4

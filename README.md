@@ -18,6 +18,7 @@ architecture and the delivery backlog. Progress is tracked in [docs/PROGRESS.md]
 | mssql-django | 1.8.0 |
 | pyodbc | 5.5.0 |
 | django-environ | 0.14.0 |
+| google-genai | 3.12.0 (optional Gemini vision, S13) |
 | Microsoft ODBC Driver | 18 for SQL Server |
 | SQL Server | target 2022 Developer; live connection not yet verified |
 | Dev tools | pytest 9.2.0, pytest-django 4.14.0, pytest-cov 7.1.0, ruff 0.17.7, pip-tools 7.7.0 |
@@ -116,7 +117,9 @@ for management commands. So `manage.py ... --settings=config.settings.test` cann
 | `PHOTO_MAX_FILE_BYTES` / `PHOTO_MAX_REQUEST_BYTES` / `PHOTO_MAX_PIXELS` | no | Defaults 8 MiB per file, 40 MiB per request, 24 megapixels per image. |
 | `GUEST_COOKIE_TTL_HOURS` / `GUEST_COOKIE_SECURE` | no | Guest cookie lifetime (default 24, refreshed on each call) and Secure flag (default False; production forces True). |
 | `GUEST_TRUSTED_ORIGINS` | no | Comma-separated Origins allowed to POST to the Room Assistant. Default `http://localhost:5173,http://127.0.0.1:5173`. Add LAN origins for phone testing. |
-| `AI_*` | later | Reserved for the vision slice. Not read yet. |
+| `AI_ENABLED` / `AI_PROVIDER` / `AI_MODEL` / `GEMINI_API_KEY` | no | Optional Gemini vision (S13). Off unless `AI_ENABLED=True`, `AI_PROVIDER=gemini`, a model and a key are all set; no paid fallback. The key stays in the local `.env` only. |
+| `AI_TIMEOUT_SECONDS` / `AI_MAX_IMAGES` / `AI_IMAGE_MAX_SIDE` / `AI_MAX_OUTPUT_TOKENS` | no | Defaults 30 s (one attempt, no retries), 3 photos per request, 1024 px longest side, 4096 output tokens. |
+| `AI_GUEST_HOURLY_LIMIT` / `AI_DAILY_LIMIT` | no | Provider requests per guest per hour (default 5) and in total per day (default 200). Set to 0 to block all calls. |
 
 Connections always use `Encrypt=yes`. A named instance resolves through SQL Browser, so do not
 assume port 1433.
@@ -186,10 +189,14 @@ Prices are JSON numbers (`1850`, `1999.9`). Errors look like
 `"fields": {"maxPriceIls": ["..."]}`. No CORS headers are sent: the frontend must call through
 a same-origin proxy (Vite `/api` → `http://127.0.0.1:8000`).
 
-## Room Assistant API (S07–S12)
+## Room Assistant API (S07–S13)
 
 Three synchronous, slashless `POST` routes under `/api/v1`, matching the live frontend
-`src/api/types.ts`. No visual analysis runs yet. The confirm step runs a deterministic layout
+`src/api/types.ts`. Optional visual analysis (S13) runs once at creation, only when Gemini is
+configured and the request carries `"aiConsent": true` (default false; current frontend never
+sends it). It adds Arabic observations, detected items and up to 3 questions; it never changes
+measurements, coordinates, prices or products. Without it the summary and warnings say why
+(no consent, disabled, limit reached, or the provider failed). The confirm step runs a deterministic layout
 engine (`apps/analyses/domain/layout.py`) on the confirmed information and
 matches active catalog products (`apps/analyses/domain/matching.py`): every
 suggestion is placed in the same proposed layout and the combined price stays
@@ -258,6 +265,12 @@ content type.
 Set `VITE_USE_MOCK=false` and `VITE_API_BASE_URL=/api/v1` in the frontend `.env`, restart Vite,
 and run Django on `127.0.0.1:8000` (the Vite proxy forwards `/api`). For a phone on the LAN, add
 its page origin (e.g. `http://192.168.1.20:5173`) to `GUEST_TRUSTED_ORIGINS`.
+
+### Manual Gemini check
+
+`python manage.py vision_check --image path/to/demo-room.jpg` validates and shrinks one image and
+prints what would be sent (dry run). Add `--send` to make exactly one real request with a
+synthetic room description; nothing is stored. Use only a non-sensitive demo photo.
 
 ### Cleanup
 

@@ -70,6 +70,9 @@ def unverified_reasons(match: MatchResult, confirmed: dict, product: CatalogProd
     fixed = [e["label"] for e in confirmed["room"]["fixedElements"]]
     if fixed:
         reasons.append(f"لا نعرف مقاس {arabic.quoted(fixed)} ومكانه الدقيق")
+    unlisted = [u["label"] for u in confirmed["answers"].get("unlisted", [])]
+    if unlisted:
+        reasons.append(f"لم يدخل {arabic.quoted(unlisted)} في الحساب")
     if confirmed["room"]["heightCm"] is None and product.height > TALL_UNVERIFIED_CM:
         reasons.append("لم تُدخل ارتفاع الغرفة")
     return reasons

@@ -2,13 +2,14 @@
 
 Produces the frontend ``Understanding`` body (without ``analysisId``) plus the
 server-side question bindings that say what each answer means and which values
-are allowed. A future vision provider supplies ``detected_items``; in rules
-mode it is always empty, because nothing was seen in the photos.
+are allowed. A validated vision report (S13) adds detected items, up to three
+extra questions and visual summary sentences; without one, nothing is claimed
+about the photos and the summary says why.
 """
 
 from dataclasses import dataclass, field
 
-from apps.analyses.domain import arabic
+from apps.analyses.domain import arabic, vision
 
 MAX_QUESTIONS = 12
 FURNITURE_SIDE_MAX = 1000
@@ -39,16 +40,37 @@ class UnderstandingDraft:
 
 
 def build_understanding(
-    request: dict, *, photo_count: int, detected_items: list[dict] | None = None
+    request: dict,
+    *,
+    photo_count: int,
+    detected_items: list[dict] | None = None,
+    vision_report: dict | None = None,
+    vision_status: str = "",
 ) -> UnderstandingDraft:
+    if vision_report is not None:
+        detected_items = vision.detected_items(vision_report, request)
     draft = UnderstandingDraft(
-        summary=_summary(request, photo_count, visual=detected_items is not None),
+        summary=_summary(request, photo_count, vision_report=vision_report, status=vision_status),
         detected_items=list(detected_items or []),
     )
-    for question, binding in _candidate_questions(request)[:MAX_QUESTIONS]:
+    candidates = _candidate_questions(request)
+    if vision_report is not None:
+        if vision.window_seen(vision_report):
+            candidates = [_window_from_photos(q, b) for q, b in candidates]
+        issued = {question["id"]: binding for question, binding in candidates}
+        candidates += vision.vision_questions(
+            vision_report, request, issued, side_max=FURNITURE_SIDE_MAX
+        )
+    for question, binding in candidates[:MAX_QUESTIONS]:
         draft.questions.append(question)
         draft.bindings[question["id"]] = binding
     return draft
+
+
+def _window_from_photos(question: dict, binding: dict) -> tuple[dict, dict]:
+    if question["id"] != "q-window":
+        return question, binding
+    return {**question, "text": "تظهر نافذة في الصور لكنك لم تُدخلها. هل في الغرفة نافذة؟"}, binding
 
 
 # ---------- questions ----------
@@ -149,7 +171,7 @@ def _candidate_questions(request: dict) -> list[tuple[dict, dict]]:
 # ---------- summary ----------
 
 
-def _summary(request: dict, photo_count: int, *, visual: bool) -> str:
+def _summary(request: dict, photo_count: int, *, vision_report: dict | None, status: str) -> str:
     room, furniture, prefs = request["room"], request["furniture"], request["preferences"]
     openings = room["openings"]
     doors = sum(1 for o in openings if o["kind"] == "door")
@@ -199,9 +221,12 @@ def _summary(request: dict, photo_count: int, *, visual: bool) -> str:
     )
     sentences.append(f"{goal}، {budget}.")
 
-    if not visual:
+    if vision_report is not None:
+        sentences.extend(vision.summary_sentences(vision_report))
+    else:
         sentences.append(
-            f"استلمنا {arabic.count(photo_count, arabic.PHOTOS_ACC)}، لكن لم يُجرَ أي تحليل بصري "
-            "للصور في هذه المرحلة، فهذا الملخص مبني على المعلومات التي أدخلتها فقط."
+            f"استلمنا {arabic.count(photo_count, arabic.PHOTOS_ACC)}، "
+            f"لكن {vision.not_analysed_reason(status)}، "
+            "فهذا الملخص مبني على المعلومات التي أدخلتها فقط."
         )
     return " ".join(sentences)

@@ -50,11 +50,16 @@ DB_TRUST_SERVER_CERTIFICATE=False
 PRIVATE_MEDIA_ROOT=./private_media
 PHOTO_TTL_HOURS=24
 ANALYSIS_TTL_HOURS=24
-AI_MODE=rules
+AI_ENABLED=False
+AI_PROVIDER=gemini
 AI_MODEL=
-AI_API_KEY=
-AI_TIMEOUT_SECONDS=20
-AI_PHOTO_TRANSFER_ENABLED=False
+GEMINI_API_KEY=
+AI_TIMEOUT_SECONDS=30
+AI_MAX_IMAGES=3
+AI_IMAGE_MAX_SIDE=1024
+AI_MAX_OUTPUT_TOKENS=4096
+AI_GUEST_HOURLY_LIMIT=5
+AI_DAILY_LIMIT=200
 ```
 
 Use typed env parsing and fail fast for missing required values. SQL login is the portable starting option. For Windows integrated auth use the backend's documented trusted connection settings and the actual Windows identity, without SQL credentials. Never ask the user to paste a password into chat.

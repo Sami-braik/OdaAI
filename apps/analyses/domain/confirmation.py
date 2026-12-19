@@ -114,6 +114,9 @@ def apply_answers(request: dict, normalized: dict, bindings: dict[str, dict]) ->
         "preferredTvWall": None,
         "seatsTarget": None,
         "storageNeeds": None,
+        # Objects seen in the photos that the user says are present but never
+        # measured: reported as unverified, never placed or assumed.
+        "unlisted": [],
     }
     room["heightSource"] = "entered" if room["heightCm"] is not None else "unknown"
 
@@ -140,6 +143,10 @@ def apply_answers(request: dict, normalized: dict, bindings: dict[str, dict]) ->
             extra["seatsTarget"] = value
         elif kind == "storage_needs":
             extra["storageNeeds"] = value
+        elif kind in ("unlisted_furniture", "unlisted_obstacle") and value in ("stays", "present"):
+            extra["unlisted"].append(
+                {"label": binding["label"], "fixed": kind == "unlisted_obstacle"}
+            )
 
     for item in furniture.values():
         item["dimsUnknown"] = item["widthCm"] is None or item["depthCm"] is None

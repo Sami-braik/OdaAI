@@ -240,6 +240,9 @@ class RoomRequestSerializer(StrictSerializer):
     goal = serializers.ChoiceField(choices=GOALS)
     usage = UsageSerializer()
     preferences = PreferencesSerializer()
+    # Explicit per-request consent to send the photos to the external vision
+    # provider. Optional for older clients; absent means no consent.
+    aiConsent = StrictBooleanField(required=False, default=False)
 
     def validate_photoIds(self, ids: list) -> list:
         if len(set(ids)) != len(ids):

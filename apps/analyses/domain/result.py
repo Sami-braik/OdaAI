@@ -4,16 +4,19 @@
   furniture plus the matched catalog products (``kind: "new"`` with ``productId``);
   a replaced piece is left out of the proposed floor and named in the texts.
 - currentPlan: the room outline and openings only. The original positions of
-  the pieces are not known (no measured anchors, no vision), so no current
-  arrangement is drawn and the comparison labels every current value unknown.
+  the pieces are not known (no measured anchors; photos give only relative
+  observations), so no current arrangement is drawn and the comparison labels
+  every current value unknown.
 - suggestions: exactly the matched products drawn in proposedPlan, validated
   together in one layout and within the budget.
+- Visual findings (S13) the user accepted are linked to calculated facts of the
+  proposed layout; they never change geometry, products or numbers.
 Customer-facing text is Arabic and describes only calculated or entered facts.
 """
 
 from collections.abc import Sequence
 
-from apps.analyses.domain import arabic, scoring
+from apps.analyses.domain import arabic, scoring, vision
 from apps.analyses.domain.geometry import WALLS, distance
 from apps.analyses.domain.layout import TALL_TYPES, LayoutConfig, LayoutResult
 from apps.analyses.domain.matching import CatalogProduct, MatchResult, match_products
@@ -31,8 +34,20 @@ def build_result(
     config: LayoutConfig | None = None,
     catalog: Sequence[CatalogProduct] = (),
     oda_supplier: str | None = None,
+    vision_report: dict | None = None,
+    vision_status: str = "",
 ) -> dict:
     config = config or LayoutConfig()
+    findings = vision.visual_findings(vision_report, confirmed.get("confirmations", {}), confirmed)
+    if findings["unlisted"]:
+        # Confirmed but unmeasured objects: reported and they make fits unverified,
+        # but they never enter the layout.
+        answers = confirmed["answers"]
+        confirmed = {
+            **confirmed,
+            "answers": {**answers, "unlisted": answers.get("unlisted", []) + findings["unlisted"]},
+        }
+    visual_analysis = visual_analysis or vision_report is not None
     match = match_products(
         confirmed, list(catalog), oda_supplier=oda_supplier, layout_config=config
     )
@@ -45,8 +60,9 @@ def build_result(
     outline = {"lengthCm": room["lengthCm"], "widthCm": room["widthCm"]}
     return {
         "analysisId": analysis_id,
-        "problemSummary": _problem_summary(confirmed, layout, match),
-        "recommendations": _recommendations(confirmed, layout, config, match),
+        "problemSummary": _problem_summary(confirmed, layout, match, findings),
+        "recommendations": _recommendations(confirmed, layout, config, match)
+        + _visual_recommendations(confirmed, layout, config, findings),
         "currentPlan": {**outline, "openings": openings, "items": []},
         "proposedPlan": {
             **outline,
@@ -55,7 +71,15 @@ def build_result(
         },
         "comparison": _comparison(layout),
         "suggestions": build_suggestions(match, confirmed),
-        "warnings": _warnings(confirmed, layout, config, match, visual_analysis=visual_analysis),
+        "warnings": _warnings(
+            confirmed,
+            layout,
+            config,
+            match,
+            visual_analysis=visual_analysis,
+            vision_status=vision_status,
+            findings=findings,
+        ),
     }
 
 
@@ -118,7 +142,9 @@ def _comparison(layout: LayoutResult) -> list[dict]:
 # ---------- summary ----------
 
 
-def _problem_summary(confirmed: dict, layout: LayoutResult, match: MatchResult) -> str:
+def _problem_summary(
+    confirmed: dict, layout: LayoutResult, match: MatchResult, findings: dict
+) -> str:
     room, usage = confirmed["room"], confirmed["usage"]
     goal = arabic.GOAL_LABELS[confirmed["goal"]]
     parts = [
@@ -151,8 +177,62 @@ def _problem_summary(confirmed: dict, layout: LayoutResult, match: MatchResult) 
             f"حسبنا ترتيبًا مقترحًا يضع {which} داخل الغرفة دون تداخل، "
             "مع إبقاء المساحة أمام الباب خالية."
         )
+    seen = list(dict.fromkeys(vision.PROBLEMS[p["type"]] for p in findings["problems"]))
+    if seen:
+        parts.append(f"وفي صورك لاحظنا ما يشير إلى: {'، و'.join(seen)}.")
     parts.append(_products_sentence(match))
     return " ".join(parts)
+
+
+def _visual_recommendations(
+    confirmed: dict, layout: LayoutResult, config: LayoutConfig, findings: dict
+) -> list[dict]:
+    """Each accepted visual problem next to what the calculated layout does about it."""
+    own = [p for p in layout.placements if not p.piece.is_new]
+    if not findings["problems"] or not own:
+        return []
+    types = {p["type"] for p in findings["problems"]}
+    label = lambda group: "، و".join(vision.PROBLEMS[t] for t in group if t in types)  # noqa: E731
+    walkway = arabic.num(int(config.walkway_cm))
+    sentences = []
+    door_types = ("entrance_obstruction", "blocked_path")
+    if types & set(door_types) and layout.door_zones:
+        sentences.append(
+            f"لاحظنا {label(door_types)}؛ في الترتيب المقترح تبقى منطقة بعمق "
+            f"{arabic.num(int(config.door_clearance_cm))} سم أمام الباب خالية من الأثاث."
+        )
+    if "window_blocked" in types and layout.window_zones:
+        blocking = [
+            p.piece.label
+            for p in layout.placements
+            if (p.piece.type in TALL_TYPES or (p.piece.height or 0) >= config.tall_cm)
+            and any(p.rect.overlaps(zone) for _, zone in layout.window_zones)
+        ]
+        sentences.append(
+            f"لاحظنا {label(['window_blocked'])}؛ "
+            + (
+                f"ما زالت {arabic.quoted(blocking)} أمام النافذة في المخطط لعدم وجود مكان أنسب."
+                if blocking
+                else "في الترتيب المقترح لا تقف أي مكتبة أو خزانة أمام النافذة."
+            )
+        )
+    space_types = (
+        "crowded_area",
+        "oversized_furniture",
+        "poor_arrangement",
+        "unused_area",
+        "other",
+    )
+    if types & set(space_types):
+        area = layout.score.floor.accessible_area / 10_000
+        sentences.append(
+            f"لاحظنا {label(space_types)}؛ في الترتيب المقترح يبقى نحو "
+            f"{arabic.num(round(area, 1))} م² من الأرض يمكن الوصول إليها من الباب "
+            f"بممر عرضه {walkway} سم على الأقل."
+        )
+    if not sentences:
+        return []
+    return [{"id": "r-visual", "title": "ما لاحظناه في الصور", "detail": " ".join(sentences)}]
 
 
 def _products_sentence(match: MatchResult) -> str:
@@ -295,6 +375,12 @@ def _recommendations(
 # ---------- warnings ----------
 
 
+def _no_vision_text(status: str) -> str:
+    if status in (vision.NO_CONSENT, vision.THROTTLED) or status in vision.CALLED:
+        return f"{vision.not_analysed_reason(status)}؛ اعتمدنا فقط على المعلومات التي أدخلتها."
+    return "لم نحلل الصور بصريًا؛ اعتمدنا فقط على المعلومات التي أدخلتها."
+
+
 def _unmet_text(unmet, match: MatchResult) -> str:
     label = need_label(unmet.need)
     if unmet.reason == "budget":
@@ -318,10 +404,15 @@ def _warnings(
     match: MatchResult,
     *,
     visual_analysis: bool,
+    vision_status: str = "",
+    findings: dict | None = None,
 ) -> list[dict]:
     room, answers = confirmed["room"], confirmed["answers"]
     placed = layout.placements
     labels = arabic.quoted
+    findings = findings or {"problems": [], "conflicts": []}
+    conflicts = list(dict.fromkeys(vision.CONFLICTS[c["type"]] for c in findings["conflicts"]))
+    unlisted = [u["label"] for u in answers.get("unlisted", [])]
     unmet = " ".join(dict.fromkeys(_unmet_text(u, match) for u in match.unmet))  # no repeats
     estimated_layout = match.status == "info"
     default_sized = [p.piece for p in placed if p.piece.size_source == "default"]
@@ -392,8 +483,17 @@ def _warnings(
         (estimated_layout, "w-products-info", "warn",
          "لا يمكننا التحقق من مكان لمنتجات جديدة لأن أبعاد بعض قطعك تقديرية؛ "
          "قِسها ثم أعد التحليل."),
-        (not visual_analysis, "w-no-vision", "info",
-         "لم نحلل الصور بصريًا؛ اعتمدنا فقط على المعلومات التي أدخلتها."),
+        (not visual_analysis, "w-no-vision", "info", _no_vision_text(vision_status)),
+        (visual_analysis, "w-vision", "info",
+         "ملاحظات الصور تقديرية وتصف الغرفة فقط؛ المقاسات والمواضع في المخطط محسوبة "
+         "من المعلومات التي أدخلتها."),
+        (bool(conflicts), "w-vision-conflicts", "warn",
+         f"أكّدت اختلافًا بين الصور وما أدخلته: {'، '.join(conflicts)}. اعتمدنا في الحساب على "
+         "ما أدخلته؛ صحّحه وأعد التحليل إن لزم."),
+        (bool(unlisted), "w-unlisted", "warn",
+         f"أكّدت وجود {labels(unlisted)} في الغرفة، لكن مقاسها ومكانها غير مُدخلين فلم تدخل "
+         "في حساب المخطط؛ أضفها مع مقاسها في خطوة الأثاث أو الغرفة ثم أعد التحليل قبل شراء "
+         "أي منتج."),
         (room["heightCm"] is None, "w-height", "info",
          "لم تُدخل ارتفاع الغرفة، فلا يمكن التحقق من القطع العالية."),
         (window_unplaced, "w-window", "info",

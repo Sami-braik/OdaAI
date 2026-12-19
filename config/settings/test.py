@@ -47,3 +47,9 @@ DATABASES = apply_test_credentials(DATABASES, read_test_credentials(env))
 
 DEBUG = False
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+# Automated tests never reach a real AI provider, whatever .env contains.
+AI_ENABLED = False
+AI_PROVIDER = ""
+AI_MODEL = ""
+GEMINI_API_KEY = ""
