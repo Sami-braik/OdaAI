@@ -186,17 +186,20 @@ Prices are JSON numbers (`1850`, `1999.9`). Errors look like
 `"fields": {"maxPriceIls": ["..."]}`. No CORS headers are sent: the frontend must call through
 a same-origin proxy (Vite `/api` → `http://127.0.0.1:8000`).
 
-## Room Assistant API (S07–S09, rules-only)
+## Room Assistant API (S07–S12)
 
 Three synchronous, slashless `POST` routes under `/api/v1`, matching the live frontend
-`src/api/types.ts`. No visual analysis, layout engine or product matching runs yet: results are
-truthful preliminary results built only from what the user entered.
+`src/api/types.ts`. No visual analysis runs yet. The confirm step runs a deterministic layout
+engine (`apps/analyses/domain/layout.py`) on the confirmed information and
+matches active catalog products (`apps/analyses/domain/matching.py`): every
+suggestion is placed in the same proposed layout and the combined price stays
+within the budget.
 
 | Endpoint | Request | Success |
 |---|---|---|
 | `POST /uploads/photos` | `multipart/form-data`, field `photos` repeated 1–8 times | `201 {"photoIds": ["<uuid>", ...]}` in upload order |
 | `POST /room-analyses` | JSON `RoomRequest` | `201` `Understanding` (`analysisId`, `summary`, `detectedItems` (always `[]` in rules mode), `questions`) |
-| `POST /room-analyses/{analysisId}/confirm` | JSON `ConfirmRequest` | `200` `RoomResult` (plans with the real room and openings and `items: []`, `comparison: []`, `suggestions: []`, Arabic warnings) |
+| `POST /room-analyses/{analysisId}/confirm` | JSON `ConfirmRequest` | `200` `RoomResult` (proposedPlan with calculated item coordinates, currentPlan = room outline and openings only, comparison with unknown current values, up to 3 catalog `suggestions` drawn in the plan as `kind: "new"` items with `productId`, Arabic recommendations and warnings) |
 
 **Guest ownership.** The first upload sets `oda_guest`: a signed random token, `HttpOnly`,
 `SameSite=Lax`, `Path=/api/v1/`, 24 h, refreshed on each successful call. Only a keyed digest

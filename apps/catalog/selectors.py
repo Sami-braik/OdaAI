@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from django.db.models import Count, Q, QuerySet
 
-from apps.catalog.models import Category, Product
+from apps.catalog.models import Availability, Category, Product
 
 
 def active_categories() -> QuerySet[Category]:
@@ -40,3 +40,21 @@ def list_products(
 
 def get_visible_product(product_id: uuid.UUID) -> Product | None:
     return visible_products().filter(pk=product_id).first()
+
+
+def matchable_products(*, supplier: str | None = None) -> QuerySet[Product]:
+    """Products the room assistant may propose: visible, purchasable, with real data.
+
+    Out-of-stock products are excluded; made-to-order products stay (the assistant
+    explains the wait). Dimensions are positive and prices non-negative by database
+    constraints; the filters repeat them so a bad row can never reach the matcher.
+    ``supplier`` limits results to one stable supplier identifier (e.g. Oda's).
+    """
+    products = (
+        visible_products()
+        .exclude(availability=Availability.OUT_OF_STOCK)
+        .filter(width_cm__gt=0, depth_cm__gt=0, height_cm__gt=0, price_ils__gte=0)
+    )
+    if supplier is not None:
+        products = products.filter(supplier=supplier)
+    return products.order_by("sku")

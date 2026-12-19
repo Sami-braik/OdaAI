@@ -29,6 +29,8 @@ from apps.analyses.domain.confirmation import (
 )
 from apps.analyses.domain.result import ENGINE_VERSION, build_result
 from apps.analyses.models import AnalysisResult, AnalysisStatus, RoomAnalysis
+from apps.analyses.services.products import catalog_for
+from apps.catalog.models import ODA_SUPPLIER
 from apps.common.exceptions import Conflict
 
 logger = logging.getLogger(__name__)
@@ -88,10 +90,14 @@ def confirm_analysis(owner_digest: str, analysis_id: uuid.UUID, command: dict) -
             return existing
         raise Conflict(IN_PROGRESS, wait=RETRY_AFTER_SECONDS)
 
-    # Computed outside any transaction; pure and fast in this phase.
+    # Computed outside any transaction: one catalog read, then pure layout and matching.
     confirmed = apply_answers(analysis.request_snapshot, normalized, analysis.question_bindings)
     result = build_result(
-        str(analysis.id), confirmed, visual_analysis=analysis.understanding_mode != "rules"
+        str(analysis.id),
+        confirmed,
+        visual_analysis=analysis.understanding_mode != "rules",
+        catalog=catalog_for(confirmed),
+        oda_supplier=ODA_SUPPLIER,
     )
 
     with transaction.atomic():
